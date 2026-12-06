@@ -2,8 +2,8 @@
  "v": 1,
  "room": "arc-37m4kp84",
  "season": "2026",
- "updated": 1795142597382,
- "lastMsg": "h9v6DTdZZutf",
+ "updated": 1796592068118,
+ "lastMsg": "EKf1yeDrXxH4",
  "names": {
   "jordan": "Jordan"
  },
@@ -42,6 +42,13 @@
    "401862830",
    "401919050",
    "401910021"
+  ],
+  "20261206": [
+   "401873107",
+   "401873095",
+   "401873100",
+   "401873104",
+   "401873106"
   ]
  },
  "events": {
@@ -79,6 +86,42 @@
    },
    "r": "33",
    "sc": "30-23",
+   "real": 1
+  },
+  "401873104": {
+   "k": "football/nfl",
+   "lg": "NFL",
+   "d": "2026-12-06T21:05Z",
+   "a": {
+    "id": "21",
+    "ab": "PHI",
+    "logo": "https://a.espncdn.com/i/teamlogos/nfl/500/phi.png"
+   },
+   "h": {
+    "id": "22",
+    "ab": "ARI",
+    "logo": "https://a.espncdn.com/i/teamlogos/nfl/500/ari.png"
+   },
+   "r": "in",
+   "sc": "0-7",
+   "real": 1
+  },
+  "401873107": {
+   "k": "football/nfl",
+   "lg": "NFL",
+   "d": "2026-12-07T01:20Z",
+   "a": {
+    "id": "34",
+    "ab": "HOU",
+    "logo": "https://a.espncdn.com/i/teamlogos/nfl/500/hou.png"
+   },
+   "h": {
+    "id": "23",
+    "ab": "PIT",
+    "logo": "https://a.espncdn.com/i/teamlogos/nfl/500/pit.png"
+   },
+   "r": "pre",
+   "sc": "",
    "real": 1
   },
   "401892690": {
@@ -183,6 +226,18 @@
    "jordan": {
     "tm": "33",
     "at": 1791754810000
+   }
+  },
+  "401873104": {
+   "jordan": {
+    "tm": "22",
+    "at": 1796584682000
+   }
+  },
+  "401873107": {
+   "jordan": {
+    "tm": "34",
+    "at": 1796584663000
    }
   },
   "401892690": {
