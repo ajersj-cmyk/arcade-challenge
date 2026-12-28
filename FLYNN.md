@@ -163,13 +163,12 @@ smoke check. Not failures unless `--strict`:
 It's a single self-contained HTML page (inline CSS + JS, no build step) made for a TV at 16:9. On load it:
 
 1. Draws the background (CSS gradients + a 3-D "cyber grid"), a big clock top-left, and a settings gear top-right.
-2. Shows skeleton placeholders, fetches weather and one trivia question, then **pulls 12 ESPN scoreboards one after
-   another** (NHL, NFL, NBA, MLB, CFB, men's CBB, college baseball, World Cup, EPL, UCL, ATP, WTA). From those it
+2. Shows skeleton placeholders, fetches weather and one trivia question, then **pulls 12 ESPN scoreboards in parallel** (NHL, NFL, NBA, MLB, CFB, men's CBB, college baseball, World Cup, EPL, UCL, ATP, WTA). From those it
    builds every live-game list: ticker, live cards, leaders, TV guide, odds, My Squad, and marquee matchups. `props.json`
    (hot props) is preloaded at start and re-read every 20 min.
 3. Starts the **slide rotation**. Each slide shows full-screen above a **bottom ticker** (22vh) that scrolls forever.
    Long slides auto-scroll vertically, then advance.
-4. Refreshes the ESPN scoreboards **every 5 minutes** and the weather **every 15 minutes**. Some slides (PGA, UFC,
+4. Refreshes the ESPN scoreboards **every 60 seconds while any game is live, otherwise every 5 minutes** and the weather **every 15 minutes**. Some slides (PGA, UFC,
    soccer, news, futures, rankings, standings) fetch their own data each time they come up.
 5. Saves settings in `localStorage` (`ahlersArcadeSettings`). The ticker accent colour cycles cyan → pink → green on every slide change.
 
@@ -186,7 +185,7 @@ The old `props` LIVE LEADERS slide (ESPN live stat leaders dressed up as props) 
 |---|---|---|---|
 | `live-game-screen` | LIVE ACTION | in-progress games from the ticker fetch; MLB count/bases/outs, football down & spot, LIVE/PREGAME spread row (§3e) | scroll rule* (base 15 s), "NO LIVE GAMES" ≥16 s |
 | `hotprops-screen` | TODAY'S HOT PROPS | `props.json` (§4c): player props for today's games (ET date, started < 4 h ago), HOT (biggest moves since open) first, max 24 cards, 2 columns; headshot, league, matchup + time, line/odds, DK/FD/CZR, move. Ticker league toggles filter it; in a sport mode only that sport (skipped if none) | scroll rule (base 16 s); empty state 6 s |
-| `mysquad-screen` | MY SQUAD DASHBOARD | games matching `mySquadTeams` (default "Carolina Hurricanes, Duke, ECU, East Carolina") | scroll rule |
+| `mysquad-screen` | MY SQUAD DASHBOARD | games matching `mySquadTeams` (default "Duke, Carolina Hurricanes, Charlotte Hornets, Alabama, ECU, East Carolina, Carolina Panthers, Boston Red Sox"; league guards in `squadMatch()`: Duke=basketball only, Alabama=football only; pinned back every ~4 slides while a squad team is live) | scroll rule |
 | `pickem-screen` | FAMILY PICK'EM | room's season standings (big total W-L, PCT, streak, today's 5 picks per player) + today's TOP 5 + QR (§3d) | 20 s |
 | `trivia-screen` | TRIVIA BREAK! | OpenTDB sports question; 15 s countdown bar, then 5 s answer reveal; clock hidden | 20 s |
 | `leaders-screen` | DAILY TOP PERFORMERS | first 8 leaders | scroll rule / 6 s if none |
@@ -754,11 +753,11 @@ next slide shows right away.
 | 5 | ✅ *Fixed in PR #2.* Gear click/tap double-toggles (§5) | The gear only works from the keyboard/remote |
 | 6 | ✅ *Fixed in PR #2 (D-pad navigation).* No Back/Escape/arrow handling (§5) | Hard to drive with a D-pad |
 | 7 | `BroadcastChannel` phone remote is same-device only | The QR "remote" doesn't reach the TV |
-| 8 | Weather code mapping is coarse | fog (45/48) shows CLEAR; showers 80-82 and thunder 95+ show "SNOW/STORM" |
+| 8 | ✅ *Fixed in flynn/live-refresh-squad-weather.* Weather code mapping is coarse | WMO mapping in `wxDesc()` (fog/drizzle/showers/thunderstorms) + 3-day forecast on Command Center |
 | 9 | Settings toggles `cfb75` and `clb50` aren't read anywhere | no effect |
-| 10 | Every 5-min refresh rewrites `#ticker-track` | the ticker jumps back to the start every 5 min |
+| 10 | ✅ *Fixed in flynn/live-refresh-squad-weather.* Every refresh rewrites `#ticker-track` | ticker resumes at the same scroll fraction (negative animation delay); refresh is 60 s while games are live, 5 min otherwise, fetches in parallel |
 | 11 | API strings and the marquee message are injected with `innerHTML` unescaped | low risk (trusted sources), but a stray `<` in data could break the layout |
-| 12 | Tailwind Play CDN loaded but unused (§4) | console warning + runtime CPU on the TV |
+| 12 | ✅ *Fixed in flynn/live-refresh-squad-weather.* Tailwind Play CDN loaded but unused (§4) | CDN dropped; Preflight essentials inlined in `<style>` |
 | 13 | `settings = defaultSettings` aliases the defaults object when nothing is saved | harmless today |
 | 14 | No favicon, so the browser's automatic `/favicon.ico` request 404s | cosmetic |
 | 15 | ✅ *Fixed in PR #2.* Typing `s`, `r` or `]` in a settings text field toggled the modal closed | couldn't type team names containing those letters |

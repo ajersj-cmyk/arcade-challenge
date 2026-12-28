@@ -93,7 +93,6 @@ const API_RULES = [
   { id: 'rss2json', kind: 'api', re: /^https:\/\/api\.rss2json\.com\/v1\/api\.json\?rss_url=([^&]+)/,
     label: m => `rss2json ${decodeURIComponent(m[1]).replace(/^https?:\/\//, '')}`, validate: j => (j && j.status === 'ok') ? null : `status=${j && j.status} ${j && j.message ? j.message : ''}` },
   { id: 'qrserver', kind: 'infra', re: /^https:\/\/api\.qrserver\.com\/v1\/create-qr-code/, label: () => 'QR Server (remote QR image)' },
-  { id: 'tailwind', kind: 'infra', re: /^https:\/\/cdn\.tailwindcss\.com/, label: () => 'Tailwind Play CDN' },
   { id: 'gfonts', kind: 'infra', re: /^https:\/\/fonts\.(googleapis|gstatic)\.com/, label: () => 'Google Fonts' },
   { id: 'favicons', kind: 'asset', re: /^https:\/\/www\.google\.com\/s2\/favicons/, label: () => 'Google favicon (TV network logo)' },
   { id: 'espncdn', kind: 'asset', re: /^https:\/\/a\.espncdn\.com\//, label: () => 'ESPN CDN image' },
@@ -519,7 +518,7 @@ async function runOne(opts, file, outDir, label) {
     const [s, l] = sb.split('/');
     if (!seenLabels.has(`ESPN scoreboard ${s}/${l}`)) missing.push(`ESPN scoreboard ${s}/${l}`);
   }
-  for (const req of ['Open-Meteo weather (Greenville NC)', 'Open Trivia DB (sports)', 'Tailwind Play CDN', 'QR Server (remote QR image)']) {
+  for (const req of ['Open-Meteo weather (Greenville NC)', 'Open Trivia DB (sports)', 'QR Server (remote QR image)']) {
     if (!seenLabels.has(req)) missing.push(req);
   }
   if (opts.cycle) {
