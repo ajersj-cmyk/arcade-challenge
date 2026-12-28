@@ -3,7 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <title>Ahlers Arcade Command Center | TV Optimized Master</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <style>/* Preflight essentials (was Tailwind Play CDN, unused utilities; FLYNN §7 #12) */
+        *, ::before, ::after { box-sizing: border-box; border: 0 solid; }
+        html { line-height: 1.5; -webkit-text-size-adjust: 100%; tab-size: 4; }
+        body { margin: 0; line-height: inherit; }
+        h1,h2,h3,h4,h5,h6,p,figure,blockquote,dl,dd { margin: 0; }
+        h1,h2,h3,h4,h5,h6 { font-size: inherit; font-weight: inherit; }
+        a { color: inherit; text-decoration: inherit; }
+        b,strong { font-weight: bolder; }
+        img,svg,video,canvas { display: block; vertical-align: middle; }
+        img,video { max-width: 100%; height: auto; }
+        button,input,select,textarea { font: inherit; color: inherit; margin: 0; padding: 0; background: transparent; }
+        button { cursor: pointer; text-transform: none; }
+        ol,ul,menu { list-style: none; margin: 0; padding: 0; }
+        table { border-collapse: collapse; }
+    </style>
     <script src="pickem-core.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;700;900&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <style>
@@ -1067,6 +1081,7 @@
                         <div class="card-footer neon-text-cycle" style="justify-content: space-around;">
                             <span id="local-highlow">H: -- L: --</span>
                         </div>
+                        <div id="local-forecast" class="neon-text-cycle" style="display:flex; gap:1vw; padding-top:1.5vh;"></div>
                     </div>
                     <div class="info-card glass-card neon-border-cycle">
                         <div class="card-meta neon-text-cycle"><span>MARQUEE MATCHUPS</span><span>DEEP DIVE</span></div>
@@ -1391,7 +1406,7 @@
         var bc = null;
         try { if (window.BroadcastChannel) bc = new BroadcastChannel('cinema_channel'); } catch(e) {}
         
-        var rotationStep = 0, slideTimer, triviaRevealTimer, slideWatchdog = null, slideStartedAt = 0;
+        var rotationStep = 0, slideTimer, triviaRevealTimer, slideWatchdog = null, slideStartedAt = 0, slidesSinceSquad = 99;
         var FETCH_MS = 9000, SLIDE_MAX_MS = 90000; // hard caps so a hung API cannot freeze rotation
         var scoreboardCache = {}, netState = { offline: false, stale: false, fails: 0 };
         try { scoreboardCache = JSON.parse(localStorage.getItem('ahlersScoreboardCache1') || '{}') || {}; } catch (e) { scoreboardCache = {}; }
@@ -1535,7 +1550,7 @@
             nfl:true, nba:true, nhl:true, mlb:true, rankings:true, odds:true, futures:true, nflFutures:true, nflAwards:true, fantasy:true, cfbFutures:true, nhlFutures:true, tvGuide:true, news:true, pickem:true, phoneRemote:true, pickemPin:"", pickemRoom:"", mySquad:true, ufc:true, command:true, leaders:true, pga:true, discGolf:true, oddsBoard:true, upsetWatch:true, slNfl:true, slCfb:true, slNba:true, slCbb:true, slNhl:true, slMlb:true, crt:false, soccerSlide:true, trivia:true, hotProps:true,
             showWorldCup:true, showEPL:true, showUCL:true, showATP:true, showWTA:true, showNFL:true, showNBA:true, showNHL:true, showMLB:true, showCFB:true, showCBB:true, showCLB:true,
             cbb50:true, cfb75:true, clb50:true, apiBase:"https://site.api.espn.com/apis",
-            mySquadTeams: "Carolina Hurricanes, Duke, ECU, East Carolina",
+            mySquadTeams: "Duke, Carolina Hurricanes, Charlotte Hornets, Alabama, ECU, East Carolina, Carolina Panthers, Boston Red Sox",
             celebrate: true, celebrateDelay: 0, tvDelayAll: true, celFull: false, alertRedzone: true, alertPP: true, alertStart: true, alertLead: true, alertBig: true, alertInt: true, alertFumble: true, alertDowns: true, alertBlock: true,
             marqueeMessage: "WELCOME TO AHLERS ARCADE",
             tickerSpeed: 5
@@ -1545,8 +1560,8 @@
         try {
             var saved = localStorage.getItem('ahlersArcadeSettings');
             if (saved) settings = Object.assign({}, defaultSettings, JSON.parse(saved));
-            if (settings.mySquadTeams === "Hurricanes, Duke, ECU, East Carolina" || settings.mySquadTeams === "Hurricanes, Duke, ECU") {
-                settings.mySquadTeams = "Carolina Hurricanes, Duke, ECU, East Carolina";
+            if (["Hurricanes, Duke, ECU, East Carolina", "Hurricanes, Duke, ECU", "Carolina Hurricanes, Duke, ECU, East Carolina"].indexOf(settings.mySquadTeams) > -1) {
+                settings.mySquadTeams = defaultSettings.mySquadTeams; // Jordan's full squad (Duke hoops + Canes first)
             }
             if (settings.oddsApiKey) {
                 delete settings.oddsApiKey;
@@ -1672,19 +1687,38 @@
             } catch(e) {}
         }
 
+        function wxDesc(code) { // WMO weather codes (Open-Meteo)
+            code = Number(code);
+            if (code === 0) return "CLEAR";
+            if (code === 1) return "MOSTLY CLEAR";
+            if (code === 2) return "PARTLY CLOUDY";
+            if (code === 3) return "OVERCAST";
+            if (code === 45 || code === 48) return "FOG";
+            if (code >= 51 && code <= 57) return "DRIZZLE";
+            if (code >= 61 && code <= 67) return "RAIN";
+            if (code >= 71 && code <= 77) return "SNOW";
+            if (code >= 80 && code <= 82) return "SHOWERS";
+            if (code === 85 || code === 86) return "SNOW SHOWERS";
+            if (code >= 95) return "THUNDERSTORMS";
+            return "CLEAR";
+        }
         async function fetchCommandData() {
             if(!settings.command) return;
             try {
-                var weatherRes = await arcadeFetch("https://api.open-meteo.com/v1/forecast?latitude=35.6127&longitude=-77.3663&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=America%2FNew_York");
+                var weatherRes = await arcadeFetch("https://api.open-meteo.com/v1/forecast?latitude=35.6127&longitude=-77.3663&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=3&temperature_unit=fahrenheit&timezone=America%2FNew_York");
                 var weatherData = await weatherRes.json();
                 document.getElementById('local-temp').innerText = Math.round(weatherData.current.temperature_2m) + '°F';
                 document.getElementById('local-highlow').innerText = 'HIGH: ' + Math.round(weatherData.daily.temperature_2m_max[0]) + '° | LOW: ' + Math.round(weatherData.daily.temperature_2m_min[0]) + '°';
-                var code = weatherData.current.weather_code;
-                var desc = "CLEAR";
-                if(code > 0 && code < 4) desc = "PARTLY CLOUDY";
-                if(code >= 50 && code < 70) desc = "RAIN";
-                if(code >= 70) desc = "SNOW/STORM";
-                document.getElementById('local-desc').innerText = desc;
+                document.getElementById('local-desc').innerText = wxDesc(weatherData.current.weather_code);
+                var fc = document.getElementById('local-forecast');
+                if (fc && weatherData.daily && weatherData.daily.time) {
+                    fc.innerHTML = weatherData.daily.time.slice(0, 3).map(function(day, i) {
+                        var label = i === 0 ? 'TODAY' : new Date(day + 'T12:00:00').toLocaleDateString([], { weekday: 'short' }).toUpperCase();
+                        return '<div style="flex:1; text-align:center;"><div style="font-size:1.8vh; font-weight:900; letter-spacing:0.15vw;">' + label + '</div>' +
+                            '<div style="font-size:2.6vh; font-weight:900;">' + Math.round(weatherData.daily.temperature_2m_max[i]) + '°<span style="opacity:0.6; font-size:2vh;"> / ' + Math.round(weatherData.daily.temperature_2m_min[i]) + '°</span></div>' +
+                            '<div style="font-size:1.6vh; font-weight:700;">' + wxDesc(weatherData.daily.weather_code[i]) + '</div></div>';
+                    }).join('');
+                }
             } catch (e) {}
         }
 
@@ -1838,18 +1872,31 @@
             setTimeout(function() { measureAndRun(0); }, 200);
         }
 
-        function applyTickerSpeed() {
+        function applyTickerSpeed(keepFrac) {
             var track = document.getElementById('ticker-track');
             if(!track) return;
             track.style.animation = 'none';
-            void track.offsetWidth; 
+            void track.offsetWidth;
             var trackWidth = track.scrollWidth / 2;
             if(trackWidth <= 0) return;
             var speedMap = {1:30, 2:45, 3:65, 4:90, 5:120, 6:160, 7:210, 8:270, 9:340, 10:420};
-            var pixelsPerSec = speedMap[settings.tickerSpeed] || 120; 
+            var pixelsPerSec = speedMap[settings.tickerSpeed] || 120;
             var duration = trackWidth / pixelsPerSec;
             if (duration < 10) duration = 10;
-            track.style.animation = 'scrollTicker ' + duration + 's linear infinite';
+            // Negative delay resumes mid-scroll so a refresh doesn't jump the ticker back to the start (§7 #10).
+            var delay = (keepFrac && keepFrac > 0 && keepFrac < 1) ? (-keepFrac * duration) : 0;
+            track.style.animation = 'scrollTicker ' + duration + 's linear ' + delay + 's infinite';
+        }
+        function tickerProgress() {
+            var track = document.getElementById('ticker-track');
+            if (!track || !track.scrollWidth) return 0;
+            try {
+                var m = new DOMMatrixReadOnly(getComputedStyle(track).transform);
+                var half = track.scrollWidth / 2;
+                if (!half) return 0;
+                var frac = ((-m.m41) % half) / half;
+                return frac < 0 ? frac + 1 : frac;
+            } catch (e) { return 0; }
         }
 
         function renderSkeletons() {
@@ -1902,10 +1949,24 @@
         function smLeague() { var m = smActive(); return m ? SPORT_MODES[m].league : ''; }
         function arcadeScreens() { var m = smActive(); return m ? SPORT_MODES[m].screens : ARCADE_SCREENS; }
         function slideOn(k) { if (smActive()) return arcadeScreens().indexOf(k) >= 0; return k === 'live' || !!settings[k]; }
-        function smSquadGames() {
-            var teams = String(settings.mySquadTeams || '').split(',').map(function(t) { return t.trim().toLowerCase(); }).filter(function(t) { return t; });
-            return globalRawGames.filter(function(g) { return teams.some(function(t) { return g.searchString.indexOf(t) > -1; }); });
+        function squadTeams() { return String(settings.mySquadTeams || '').split(',').map(function(t) { return t.trim().toLowerCase(); }).filter(function(t) { return t; }); }
+        // League guards: Duke = basketball only, Alabama = football ONLY (never Bama basketball), ECU = fb/hoops/baseball.
+        function squadMatch(g, teams) {
+            teams = teams || squadTeams();
+            return teams.some(function(t) {
+                if (g.searchString.indexOf(t) === -1) return false;
+                if (t === 'duke') return g.cid === 'cbb';
+                if (t === 'alabama') return g.cid === 'cfb';
+                if (t.indexOf('hurricanes') > -1) return g.cid === 'nhl';
+                if (t.indexOf('hornets') > -1) return g.cid === 'nba';
+                if (t.indexOf('panthers') > -1) return g.cid === 'nfl';
+                if (t.indexOf('red sox') > -1) return g.cid === 'mlb';
+                if (t === 'ecu' || t === 'east carolina') return ['cfb', 'cbb', 'clb'].indexOf(g.cid) > -1;
+                return true;
+            });
         }
+        function squadLive() { return globalRawGames.some(function(g) { return g.state === 'in' && squadMatch(g); }); }
+        function smSquadGames() { return globalRawGames.filter(function(g) { return squadMatch(g); }); }
         function smSlideEmpty(k) { // in a sport mode, skip data slides with nothing to show instead of flashing an empty card
             if (!smActive()) return false;
             if (k === 'hotProps') return !hpList().length;
@@ -2168,6 +2229,11 @@
             
             if (rotationStep >= screens.length) rotationStep = 0;
             var current = screens[rotationStep];
+            // Pin My Squad: while one of Jordan's teams is live, bring it back every ~4 slides (rotation resumes after).
+            var squadPinned = false;
+            try {
+                if (current !== 'mySquad' && current !== 'live' && screens.indexOf('mySquad') > -1 && slideOn('mySquad') && slidesSinceSquad >= 4 && squadLive()) { current = 'mySquad'; squadPinned = true; }
+            } catch (e) {}
             
             if (!slideOn(current) || smSlideEmpty(current) || (current === 'discGolf' && !dgReady()) || (current === 'oddsBoard' && !obReady()) || (SL_KEYS[current] && !slReady(current))) {
                 rotationStep++; nextSlide(); return;
@@ -2209,7 +2275,8 @@
             } catch (err) {
                 showSlideEmpty('SLIDE ERROR');
             }
-            rotationStep++;
+            if (!squadPinned) rotationStep++;
+            slidesSinceSquad = (current === 'mySquad') ? 0 : slidesSinceSquad + 1;
             nextSlide._guard = 0;
             // Safety net: each slide sets its own slideTimer. If nothing did within 1.5 s, schedule a normal advance.
             setTimeout(function() {
@@ -2240,7 +2307,18 @@
             return '<span class="neon-text-cycle">' + networkStr + '</span>';
         }
 
-        async function updateSportsTicker() { 
+        var tickerBusy = false, tickerTimer = null;
+        function scheduleTickerRefresh() {
+            clearTimeout(tickerTimer);
+            var live = globalRawGames.some(function(g) { return g.state === 'in'; });
+            tickerTimer = setTimeout(function() { updateSportsTicker().catch(function(){}); }, live ? 60000 : 300000);
+        }
+        async function updateSportsTicker() {
+            if (tickerBusy) return;
+            tickerBusy = true;
+            try { return await updateSportsTickerInner(); } finally { tickerBusy = false; scheduleTickerRefresh(); }
+        }
+        async function updateSportsTickerInner() { 
             var newLivePage = [], allLive = [], allSched = [], allFinal = [], newLeaders = [], gcList = [];
             var newTVGuide = []; newMarqueeGames = [];
             
@@ -2256,21 +2334,26 @@
             var nowTime = new Date().getTime();
             globalRawGames = [];
             
-            for (var i=0; i<configs.length; i++) { 
-                var c = configs[i];
-                if (!settings[c.t] && smLeague() !== c.id) continue; // a sport mode always fetches its own league
-                var d = null, fromCache = false;
-                try { 
+            // Fetch all scoreboards in parallel, then process in config order (same output, much faster refresh).
+            var fetched = await Promise.all(configs.map(async function(c) {
+                if (!settings[c.t] && smLeague() !== c.id) return null; // a sport mode always fetches its own league
+                try {
                     var res = await arcadeFetch(settings.apiBase + '/site/v2/sports/' + c.s + '/' + c.l + '/scoreboard' + (c.g ? '?groups=' + c.g : ''));
                     if (!res.ok) throw new Error('HTTP ' + res.status);
-                    d = await res.json();
+                    var d = await res.json();
                     if (!d || !d.events) throw new Error('empty');
                     cacheScoreboard(c.id, d);
+                    return { c: c, d: d };
                 } catch (fetchErr) {
                     var cached = readScoreboardCache(c.id);
-                    if (!cached) continue;
-                    d = cached.d; fromCache = true; netState.stale = true;
+                    if (!cached) return null;
+                    netState.stale = true;
+                    return { c: c, d: cached.d };
                 }
+            }));
+            for (var i=0; i<fetched.length; i++) {
+                if (!fetched[i]) continue;
+                var c = fetched[i].c, d = fetched[i].d;
                 if (!d || !d.events) continue;
                 try {
                     
@@ -2344,7 +2427,7 @@
                                 league: displayLeague, home: hName, hLogo: hLogo, hFallback: hFallback, hScore: h.score || '', 
                                 away: aName, aLogo: aLogo, aFallback: aFallback, aScore: a.score || '', status: status.detail, 
                                 clock: clockStr, tv: tv || 'TBD', state: status.state,
-                                trend: trendData, searchString: (hName + " " + aName).toLowerCase(),
+                                trend: trendData, cid: c.id, searchString: (hName + " " + aName + " " + ((h.team && h.team.displayName) || '') + " " + ((a.team && a.team.displayName) || '')).toLowerCase(),
                                 weight: mWeight, odds: (comp.odds && comp.odds[0] && comp.odds[0].details) ? comp.odds[0].details : 'EVEN',
                                 ou: (comp.odds && comp.odds[0] && comp.odds[0].overUnder != null) ? comp.odds[0].overUnder : '--',
                                 mlAway: (comp.odds && comp.odds[0] && comp.odds[0].awayTeamOdds) ? formatMoneyline(comp.odds[0].awayTeamOdds.moneyLine) : '',
@@ -2456,8 +2539,9 @@
                 trackHtml += '<span class="score-item"><span class="neon-text-cycle ticker-msg" style="font-size:4rem; font-weight:900; margin-left: 5vw;">••• ' + settings.marqueeMessage.toUpperCase() + ' •••</span></span>';
             }
             
+            var keepFrac = tickerProgress();
             document.getElementById('ticker-track').innerHTML = trackHtml + trackHtml;
-            setTimeout(applyTickerSpeed, 100);
+            setTimeout(function() { applyTickerSpeed(keepFrac); }, 100);
         }
 
         function buildTrendHtml(trend) {
@@ -2607,10 +2691,10 @@
         function showMySquad() {
             document.getElementById('mysquad-screen').style.display = 'flex';
             var gamesHtml = "";
-            var teams = settings.mySquadTeams.split(',').map(function(t) { return t.trim().toLowerCase(); }).filter(function(t) { return t; });
-            globalRawGames.forEach(function(g) { 
+            var teams = squadTeams();
+            globalRawGames.forEach(function(g) {
                 for(var i=0; i<teams.length; i++) {
-                    if(g.searchString.indexOf(teams[i]) > -1) { 
+                    if(squadMatch(g, [teams[i]])) { 
                         gamesHtml += bxVenueCard(g, '<div class="glass-card squad-game-card gc-card"' + gcAttr(g.gcKey) + '><div class="card-meta neon-text-cycle"><span>' + g.league + '</span><span>' + g.tv + '</span></div><div class="card-row"><div class="card-team"><img src="' + g.aLogo + '" onerror="this.src=\'' + g.aFallback + '\'; this.onerror=null;">' + g.away + '</div><div class="card-val-lg">' + g.aScore + '</div></div><div class="card-row"><div class="card-team"><img src="' + g.hLogo + '" onerror="this.src=\'' + g.hFallback + '\'; this.onerror=null;">' + g.home + '</div><div class="card-val-lg">' + g.hScore + '</div></div>' + buildTrendHtml(g.trend) + '<div class="card-footer neon-text-cycle" style="margin-top:1.5vh; justify-content:center;">' + (g.state === 'in' ? 'LIVE NOW' : (g.state === 'post' ? 'FINAL' : g.status)) + '</div></div>');
                         break; 
                     }
@@ -4602,75 +4686,144 @@
             if (gcLum(c2) < 0.25) c2 = gcLum(c1) >= 0.25 ? '#ffffff' : '#00f0ff'; // the glow colour must read on the wash
             return [c1, c2];
         }
-
-        // ---------- UPSET WATCH: a big pregame underdog (ML +200 or more, or spread +6.5 or more) leads late -> 5 s banner ----------
-        // Pregame lines come from the Action Network data the Odds Board already loads (consensus, non-live line). It rides the alert
-        // queue (celQueue -> alShow), so it never overlaps a celebration or another banner, and in Gamecast it waits the TV delay.
-        var UP_MS = 5000, UP_ML = 200, UP_SPREAD = 6.5, UP_COOL_MS = 600000, up = { fired: 0, el: null, timer: null, last: null };
-        function upLate(fam, league, per) {
-            per = Number(per) || 0;
-            if (fam === 'baseball') return per >= 7;
-            if (fam === 'hockey') return per >= 3;
-            if (fam === 'football') return per >= 4;
-            if (fam === 'basketball') return /college/.test(league) ? per >= 2 : per >= 4; // college hoops plays halves
-            if (fam === 'soccer') return per >= 2;
-            return false;
-        }
-        function upPer(fam, league, per) {
-            per = Number(per) || 0;
-            if (fam === 'baseball') return (per % 10 === 1 && per !== 11 ? per + 'ST' : per % 10 === 2 && per !== 12 ? per + 'ND' : per % 10 === 3 && per !== 13 ? per + 'RD' : per + 'TH') + ' INN';
-            if (fam === 'hockey') return per > 3 ? 'OT' : 'P' + per;
-            if (fam === 'basketball' && /college/.test(league)) return per > 2 ? 'OT' : '2H';
-            if (fam === 'soccer') return '2H';
-            return per > 4 ? 'OT' : 'Q' + per;
-        }
-        function upLine(teams) { // pregame line for this ESPN game from the loaded Action Network slate
-            if (!ob.all || !ob.all.length) return null;
-            function nm(x) { return String(x || '').toLowerCase(); }
-            var A = celSideT(teams, 'away'), H = celSideT(teams, 'home'); if (!A || !H) return null;
-            function same(T, t) { return (T.full && t.full && nm(T.full) === nm(t.full)) || (T.abbr && t.abbr && nm(T.abbr) === nm(t.abbr)); }
-            for (var i = 0; i < ob.all.length; i++) { var g = ob.all[i]; if (same(A, g.away) && same(H, g.home)) return g.pre || null; }
-            return null;
-        }
-        function upCheck(key, fam, league, state, per, teams, fromGc, w) {
-            if (settings.upsetWatch === false || state !== 'in' || teams.length !== 2 || !key) return;
-            try { obReady(); } catch (e) {} // keeps the pregame slate fresh (3 min cache)
-            var pre = upLine(teams); if (!pre) return;
-            var dog = null, num = '';
-            ['away', 'home'].forEach(function(sd) {
-                var ml = pre[sd === 'away' ? 'mla' : 'mlh'], sp = pre[sd === 'away' ? 'sa' : 'sh'];
-                var mlv = ml ? Number(ml.odds) : NaN, spv = sp ? Number(sp.value) : NaN;
-                if ((mlv >= UP_ML) || (spv >= UP_SPREAD)) { if (!dog) { dog = sd; num = mlv >= UP_ML ? '+' + mlv : '+' + spv; } }
-            });
-            if (!dog) return;
-            var D = celSideT(teams, dog), F = celSideT(teams, dog === 'away' ? 'home' : 'away'), ds = parseInt(D.score, 10), fs = parseInt(F.score, 10);
-            if (isNaN(ds) || isNaN(fs)) return;
-            var u = w.up || (w.up = { n: 0, at: 0, armed: true }), leads = ds > fs;
-            if (!leads) { if (u.n) u.armed = true; return; } // lost / tied the lead: a re-take may fire again (after the cooldown)
-            if (!upLate(fam, league, per)) return;
-            var now = Date.now();
-            if (!u.armed || (u.n && now - u.at < UP_COOL_MS)) return;
-            u.n++; u.at = now; u.armed = false;
-            var line = ds + '-' + fs;
-            celQueue({ key: key, side: dog, score: -1, gc: !!fromGc, kind: { alert: 'upset', upset: { dog: num, D: D, F: F, sc: line, per: upPer(fam, league, per) }, text: 'UPSET WATCH' }, T: D, line: line });
-        }
-        function upRemove() {
-            clearTimeout(up.timer); up.timer = null;
-            if (up.el) { var e = up.el; up.el = null; e.querySelectorAll('img').forEach(function(i) { i.removeAttribute('src'); }); if (e.parentNode) e.parentNode.removeChild(e); }
-        }
-        function upShow(kind, T, line) {
-            upRemove();
-            var u = kind.upset, D = u.D, F = u.F, el = document.createElement('div');
-            function logo(t) { return '<img alt="" decoding="async" src="' + escHtml(t.logo || 'https://a.espncdn.com/combiner/i?img=/i/teamlogos/default-team-logo-500.png') + '" onerror="this.style.visibility=\'hidden\'">'; }
-            el.id = 'up-banner'; el.setAttribute('role', 'status');
-            el.innerHTML = '<span class="up-tag">UPSET WATCH</span><span class="up-dog">' + escHtml(u.dog) + ' DOG</span>' +
-                '<span class="up-mid">' + logo(D) + escHtml(D.abbr || D.short || '') + ' <i>leads</i> ' + logo(F) + escHtml(F.abbr || F.short || '') + '</span>' +
-                '<span class="up-sc">' + escHtml(u.sc) + '</span><span class="up-per">' + escHtml(u.per) + '</span>';
-            document.body.appendChild(el); up.el = el;
-            cel.alShowing = true; cel.alCur = [kind, T, line, Date.now()]; cel.alFired++; up.fired++;
-            up.last = { dog: u.dog, team: D.abbr, opp: F.abbr, sc: u.sc, per: u.per, at: Date.now() };
-            up.timer = setTimeout(function() { up.timer = null; upRemove(); cel.alShowing = false; cel.alCur = null; alNext(); }, UP_MS); // exactly 5 s, then gone from the DOM
-        }
+
+
+        // ---------- UPSET WATCH: a big pregame underdog (ML +200 or more, or spread +6.5 or more) leads late -> 5 s banner ----------
+
+        // Pregame lines come from the Action Network data the Odds Board already loads (consensus, non-live line). It rides the alert
+
+        // queue (celQueue -> alShow), so it never overlaps a celebration or another banner, and in Gamecast it waits the TV delay.
+
+        var UP_MS = 5000, UP_ML = 200, UP_SPREAD = 6.5, UP_COOL_MS = 600000, up = { fired: 0, el: null, timer: null, last: null };
+
+        function upLate(fam, league, per) {
+
+            per = Number(per) || 0;
+
+            if (fam === 'baseball') return per >= 7;
+
+            if (fam === 'hockey') return per >= 3;
+
+            if (fam === 'football') return per >= 4;
+
+            if (fam === 'basketball') return /college/.test(league) ? per >= 2 : per >= 4; // college hoops plays halves
+
+            if (fam === 'soccer') return per >= 2;
+
+            return false;
+
+        }
+
+        function upPer(fam, league, per) {
+
+            per = Number(per) || 0;
+
+            if (fam === 'baseball') return (per % 10 === 1 && per !== 11 ? per + 'ST' : per % 10 === 2 && per !== 12 ? per + 'ND' : per % 10 === 3 && per !== 13 ? per + 'RD' : per + 'TH') + ' INN';
+
+            if (fam === 'hockey') return per > 3 ? 'OT' : 'P' + per;
+
+            if (fam === 'basketball' && /college/.test(league)) return per > 2 ? 'OT' : '2H';
+
+            if (fam === 'soccer') return '2H';
+
+            return per > 4 ? 'OT' : 'Q' + per;
+
+        }
+
+        function upLine(teams) { // pregame line for this ESPN game from the loaded Action Network slate
+
+            if (!ob.all || !ob.all.length) return null;
+
+            function nm(x) { return String(x || '').toLowerCase(); }
+
+            var A = celSideT(teams, 'away'), H = celSideT(teams, 'home'); if (!A || !H) return null;
+
+            function same(T, t) { return (T.full && t.full && nm(T.full) === nm(t.full)) || (T.abbr && t.abbr && nm(T.abbr) === nm(t.abbr)); }
+
+            for (var i = 0; i < ob.all.length; i++) { var g = ob.all[i]; if (same(A, g.away) && same(H, g.home)) return g.pre || null; }
+
+            return null;
+
+        }
+
+        function upCheck(key, fam, league, state, per, teams, fromGc, w) {
+
+            if (settings.upsetWatch === false || state !== 'in' || teams.length !== 2 || !key) return;
+
+            try { obReady(); } catch (e) {} // keeps the pregame slate fresh (3 min cache)
+
+            var pre = upLine(teams); if (!pre) return;
+
+            var dog = null, num = '';
+
+            ['away', 'home'].forEach(function(sd) {
+
+                var ml = pre[sd === 'away' ? 'mla' : 'mlh'], sp = pre[sd === 'away' ? 'sa' : 'sh'];
+
+                var mlv = ml ? Number(ml.odds) : NaN, spv = sp ? Number(sp.value) : NaN;
+
+                if ((mlv >= UP_ML) || (spv >= UP_SPREAD)) { if (!dog) { dog = sd; num = mlv >= UP_ML ? '+' + mlv : '+' + spv; } }
+
+            });
+
+            if (!dog) return;
+
+            var D = celSideT(teams, dog), F = celSideT(teams, dog === 'away' ? 'home' : 'away'), ds = parseInt(D.score, 10), fs = parseInt(F.score, 10);
+
+            if (isNaN(ds) || isNaN(fs)) return;
+
+            var u = w.up || (w.up = { n: 0, at: 0, armed: true }), leads = ds > fs;
+
+            if (!leads) { if (u.n) u.armed = true; return; } // lost / tied the lead: a re-take may fire again (after the cooldown)
+
+            if (!upLate(fam, league, per)) return;
+
+            var now = Date.now();
+
+            if (!u.armed || (u.n && now - u.at < UP_COOL_MS)) return;
+
+            u.n++; u.at = now; u.armed = false;
+
+            var line = ds + '-' + fs;
+
+            celQueue({ key: key, side: dog, score: -1, gc: !!fromGc, kind: { alert: 'upset', upset: { dog: num, D: D, F: F, sc: line, per: upPer(fam, league, per) }, text: 'UPSET WATCH' }, T: D, line: line });
+
+        }
+
+        function upRemove() {
+
+            clearTimeout(up.timer); up.timer = null;
+
+            if (up.el) { var e = up.el; up.el = null; e.querySelectorAll('img').forEach(function(i) { i.removeAttribute('src'); }); if (e.parentNode) e.parentNode.removeChild(e); }
+
+        }
+
+        function upShow(kind, T, line) {
+
+            upRemove();
+
+            var u = kind.upset, D = u.D, F = u.F, el = document.createElement('div');
+
+            function logo(t) { return '<img alt="" decoding="async" src="' + escHtml(t.logo || 'https://a.espncdn.com/combiner/i?img=/i/teamlogos/default-team-logo-500.png') + '" onerror="this.style.visibility=\'hidden\'">'; }
+
+            el.id = 'up-banner'; el.setAttribute('role', 'status');
+
+            el.innerHTML = '<span class="up-tag">UPSET WATCH</span><span class="up-dog">' + escHtml(u.dog) + ' DOG</span>' +
+
+                '<span class="up-mid">' + logo(D) + escHtml(D.abbr || D.short || '') + ' <i>leads</i> ' + logo(F) + escHtml(F.abbr || F.short || '') + '</span>' +
+
+                '<span class="up-sc">' + escHtml(u.sc) + '</span><span class="up-per">' + escHtml(u.per) + '</span>';
+
+            document.body.appendChild(el); up.el = el;
+
+            cel.alShowing = true; cel.alCur = [kind, T, line, Date.now()]; cel.alFired++; up.fired++;
+
+            up.last = { dog: u.dog, team: D.abbr, opp: F.abbr, sc: u.sc, per: u.per, at: Date.now() };
+
+            up.timer = setTimeout(function() { up.timer = null; upRemove(); cel.alShowing = false; cel.alCur = null; alNext(); }, UP_MS); // exactly 5 s, then gone from the DOM
+
+        }
+
         var CEL_AL_TAG = { redzone: 'RED ZONE', pp: 'POWER PLAY', start: 'GAME ON', lead: 'LEAD CHANGE', big: 'BIG PLAY' };
         function alShow(kind, T, line) {
             if (cel.showing || cel.alShowing) { if (cel.aq.length < CEL_Q_MAX + 1) cel.aq.push([kind, T, line, Date.now()]); return; }
@@ -6164,7 +6317,7 @@
             fetchCommandData(); fetchNextTrivia(); hpLoad().catch(function(){});
             await updateSportsTicker();
             nextSlide(); smApply.ready = true; smUI(); smPill();
-            setInterval(function(){ updateSportsTicker().catch(function(){}); }, 300000);
+            scheduleTickerRefresh(); // 60 s while games are live, 5 min otherwise
             setInterval(fetchCommandData, 900000);
             setInterval(function(){ hpLoad(true).catch(function(){}); }, 1200000);
             window.addEventListener('online', function() { netState.fails = 0; netSet(false, netState.stale); updateSportsTicker().catch(function(){}); });
